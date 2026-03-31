@@ -91,7 +91,14 @@ def handle_client(conn: socket.socket, addr: tuple) -> None:
             if not data:
                 break
 
-            buffer += data.decode()
+            try:
+                buffer += data.decode("utf-8")
+            except UnicodeDecodeError:
+                logger.warning(
+                    "Received non-UTF-8 data from %s, dropping connection",
+                    pid[:8],
+                )
+                break
 
             while "\n" in buffer:
                 msg, buffer = buffer.split("\n", 1)
