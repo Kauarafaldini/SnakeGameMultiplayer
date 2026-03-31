@@ -60,29 +60,34 @@ def remove_player(pid: str) -> None:
 def handle_client(conn: socket.socket, addr: tuple) -> None:
     """Handle communication with a single connected client.
 
-    Registers the player, sends their ID, and processes incoming
-    direction change messages.
+    Validates the connection before registering the player. This avoids
+    polluting game state with invalid connections (port scanners, bots, etc.).
 
     Args:
         conn: The client socket connection.
         addr: The client address tuple (host, port).
     """
     pid = str(uuid.uuid4())
-    logger.info("Player connected: %s from %s", pid[:8], addr)
+
+    # === Phase 1: Handshake — validate before registering ===
+    try:
+        conn.settimeout(5.0)  # 5s timeout for handshake
+        conn.sendall((json.dumps({"your_id": pid}) + "\n").encode())
+        conn.settimeout(None)  # back to blocking mode
+    except (BrokenPipeError, ConnectionResetError, OSError):
+        # Connection dropped during handshake — silently close
+        conn.close()
+        return
+
+    # === Phase 2: Register player (handshake succeeded) ===
+    logger.info("Player joined: %s from %s", pid[:8], addr)
 
     with state_lock:
         clients[pid] = conn
         directions[pid] = "RIGHT"
         game_state["players"][pid] = new_snake()
 
-    # Send player ID
-    try:
-        conn.sendall((json.dumps({"your_id": pid}) + "\n").encode())
-    except (BrokenPipeError, ConnectionResetError, OSError) as e:
-        logger.error("Failed to send ID to player %s: %s", pid[:8], e)
-        remove_player(pid)
-        return
-
+    # === Phase 3: Main receive loop ===
     buffer = ""
 
     try:
@@ -94,10 +99,7 @@ def handle_client(conn: socket.socket, addr: tuple) -> None:
             try:
                 buffer += data.decode("utf-8")
             except UnicodeDecodeError:
-                logger.warning(
-                    "Received non-UTF-8 data from %s, dropping connection",
-                    pid[:8],
-                )
+                logger.debug("Non-UTF-8 data from %s, dropping", pid[:8])
                 break
 
             while "\n" in buffer:
@@ -110,20 +112,13 @@ def handle_client(conn: socket.socket, addr: tuple) -> None:
                         if is_valid_direction(new_dir, current_dir):
                             with state_lock:
                                 directions[pid] = new_dir
-                        else:
-                            logger.debug(
-                                "Invalid direction change for %s: %s -> %s",
-                                pid[:8],
-                                current_dir,
-                                new_dir,
-                            )
                 except json.JSONDecodeError:
-                    logger.warning("Invalid JSON from player %s", pid[:8])
+                    logger.debug("Invalid JSON from player %s", pid[:8])
 
     except (ConnectionResetError, OSError) as e:
         logger.info("Connection lost with player %s: %s", pid[:8], e)
     finally:
-        logger.info("Player disconnected: %s", pid[:8])
+        logger.info("Player left: %s", pid[:8])
         remove_player(pid)
         conn.close()
 

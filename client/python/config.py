@@ -14,7 +14,7 @@ FPS = 10
 
 # Network defaults
 DEFAULT_HOST = "localhost"
-DEFAULT_PORT = 5000
+DEFAULT_PORT = 7777
 
 # Colors (RGB)
 COLOR_BACKGROUND = (15, 15, 25)

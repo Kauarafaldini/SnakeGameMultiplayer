@@ -8,7 +8,7 @@ HEIGHT = 30
 
 # Network defaults
 DEFAULT_HOST = "localhost"
-DEFAULT_PORT = 5000
+DEFAULT_PORT = 7777
 
 # Game timing
 TICK_RATE = 0.15  # seconds between game ticks
